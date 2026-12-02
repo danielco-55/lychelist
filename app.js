@@ -1,0 +1,290 @@
+import { firebaseConfig } from './firebase-config.js';
+
+const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
+const $ = id => document.getElementById(id);
+const app = $('app'), ttl = $('ttl'), back = $('back'), syncEl = $('sync');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const uid = () => Math.random().toString(36).slice(2, 10);
+const SIDE = ['כלה', 'חתן'];
+const LAST = 'family-shots-last';
+const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q || '');
+const wazeUrl = q => 'https://waze.com/ul?q=' + encodeURIComponent(q || '') + '&navigate=yes';
+const kidsTxt = n => n == 1 ? 'ילד אחד' : n + ' ילדים';
+const fmtDate = d => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? m[3] + '.' + m[2] + '.' + m[1].slice(2) : 'ללא תאריך'; };
+const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+const mkNote = t => ({ id: uid(), text: t || '' });
+const blankSide = n => ({ name: n || '', mom: '', dad: '', absent: false, pnote: '', grand: [], sibs: [], extras: [] });
+const title = e => { const a = e.sides[0].name.trim(), b = e.sides[1].name.trim(); return a && b ? a + ' ו' + b : (a || b || 'אירוע חדש'); };
+
+let A, F, auth, db, user = null, events = [], curId = null, tab = 'shoot', hideDone = false, unsub = null, loaded = false, restored = false, fromCache = false;
+const pending = {}, timers = {}, busy = {}, again = {};
+const cur = () => events.find(x => x.id === curId) || null;
+
+function norm(e) {
+  for (const k of ['date', 'venue', 'prep', 'famTime', 'recTime']) e[k] = typeof e[k] === 'string' ? e[k] : '';
+  e.notes = (Array.isArray(e.notes) ? e.notes : []).map(n => ({ id: n.id || uid(), text: n.text || '' }));
+  const sides = Array.isArray(e.sides) ? e.sides : [];
+  e.sides = [0, 1].map(i => { const s = sides[i] || {}; return Object.assign(blankSide(), s, { grand: s.grand || [], sibs: s.sibs || [], extras: s.extras || [] }); });
+  e.custom = Array.isArray(e.custom) ? e.custom : [];
+  e.done = e.done && typeof e.done === 'object' ? { ...e.done } : {};
+  return e;
+}
+function newEvent() {
+  return { id: F.doc(F.collection(db, 'events')).id, date: '', venue: '', prep: '', famTime: '', recTime: '', notes: [mkNote()], sides: [blankSide(), blankSide()], custom: [], done: {}, updated: Date.now() };
+}
+function sample() {
+  const e = newEvent();
+  Object.assign(e, { date: '2026-12-03', venue: 'לאונרדו אשדוד', prep: 'מתארגנות באותו חדר', famTime: '18:45', recTime: '19:30',
+    notes: ['ההורים של תרצה לא מגיעים – ממש לא לתת לזה דגש', 'יש מלא שטויות ברחבה (בובות מתנפחות, קעקועים...)', 'שחר נעזרת במקל הליכה – לתת זמן למנוחה', 'מעדיפות צילומים ספונטניים, אבל מדי פעם כן לביים', 'להתמקד במהלך הערב באחיינים'].map(mkNote) });
+  const s = (name, spouse, kids, note) => ({ id: uid(), name, spouse: spouse || '', kids: kids || 0, note: note || '' });
+  e.sides[0] = Object.assign(blankSide('תרצה'), { absent: true, pnote: 'לא מגיעים – לא לתת לזה דגש',
+    sibs: [s('אחיה', 'חן', 3), s('בניהו', 'ענבר', 2), s('אופק', 'חיים', 1), s('מלי', '', 0, 'רווקה'), s('דסי', 'אליוסף', 1), s('אלישע', '', 0, 'רווק')] });
+  e.sides[1] = Object.assign(blankSide('שחר'), { mom: 'אילנה', dad: "אהרל'ה", sibs: [s('ליאור', 'עמית', 2), s('איתן', 'אור', 1)],
+    extras: [{ id: uid(), name: 'שני', note: 'אח של אור (הגיס) – להתייחס כבן משפחה' }, { id: uid(), name: 'הדוד שמעון והבת שלו שיר', note: 'ייתכן שיצטרפו לצילומי המשפחות' }] });
+  return e;
+}
+
+/* ---------- checklist ---------- */
+function shots(e) {
+  const out = [], C3 = [['with', 'עם הזוג'], ['cpl', 'זוגית'], ['fam', 'משפחתי']];
+  const bn = e.sides[0].name.trim() || 'הכלה', gn = e.sides[1].name.trim() || 'החתן';
+  out.push({ head: 'החתן והכלה', rows: [
+    { k: 'bride', title: bn, sub: 'כלה', ch: [['solo', 'לבד']] },
+    { k: 'groom', title: gn, sub: 'חתן', ch: [['solo', 'לבד']] },
+    { k: 'couple', title: bn + ' ו' + gn, sub: 'הזוג', ch: [['cpl', 'זוגית']] }] });
+  e.sides.forEach((sd, si) => {
+    const nm = sd.name.trim() || SIDE[si], rows = [];
+    if (sd.absent) rows.push({ info: true, title: 'הורים', sub: sd.pnote || 'לא מגיעים' });
+    else if (sd.mom || sd.dad) rows.push({ k: si + ':par', title: 'הורים', sub: [sd.mom, sd.dad].filter(Boolean).join(' ו'), note: sd.pnote, ch: C3 });
+    sd.sibs.forEach(b => {
+      const sub = [b.spouse ? '+ ' + b.spouse : '', b.kids > 0 ? kidsTxt(b.kids) : ''].filter(Boolean).join(' · ');
+      rows.push({ k: si + ':s:' + b.id, title: b.name || 'אח/אחות', sub, note: b.note, ch: C3 });
+    });
+    if (sd.sibs.length > 1) rows.push({ k: si + ':allsib', title: 'כל האחים', sub: 'האחים של ' + nm, ch: [['t', 'עם הזוג'], ['sp', 'עם בני זוג']] });
+    sd.extras.forEach(x => rows.push({ k: si + ':x:' + x.id, title: x.name || 'בן משפחה', note: x.note, ch: C3 }));
+    sd.grand.forEach(g => rows.push({ k: si + ':g:' + g.id, title: g.name || 'סבא וסבתא', sub: 'סבים', note: g.note, ch: C3 }));
+    if (rows.some(r => r.ch)) rows.push({ k: si + ':all', title: 'כל המשפחה', sub: 'משפחת ' + nm + ' המורחבת', ch: [['t', 'משפחתי']] });
+    out.push({ head: 'משפחת ' + nm, rows });
+  });
+  const rows = [{ k: 'both', title: 'שתי המשפחות יחד', ch: [['t', 'משפחתי']] }];
+  e.custom.forEach(c => rows.push({ k: 'c:' + c.id, title: c.name, ch: [['t', 'צולם']], custom: c.id }));
+  out.push({ head: 'משותף ותוספות', rows });
+  return out;
+}
+function prog(e, L) {
+  L = L || shots(e); let tot = 0, dn = 0;
+  L.forEach(g => g.rows.forEach(r => (r.ch || []).forEach(c => { tot++; if (e.done[r.k + '|' + c[0]]) dn++; })));
+  return { tot, dn, pct: tot ? Math.round(dn / tot * 100) : 0 };
+}
+
+/* ---------- views ---------- */
+function rLogin(msg) {
+  ttl.textContent = 'צילומי משפחות'; back.hidden = true;
+  app.innerHTML = `<form id="login" class="login"><h2>כניסה</h2>
+  <label class="fld"><span>אימייל</span><input id="em" type="email" autocomplete="username" required dir="ltr"></label>
+  <label class="fld"><span>סיסמה</span><input id="pw" type="password" autocomplete="current-password" required dir="ltr"></label>
+  ${msg ? `<p class="err">${esc(msg)}</p>` : ''}<button class="pri">כניסה</button></form>`;
+}
+function rHome() {
+  ttl.textContent = 'האירועים שלי'; back.hidden = true;
+  const foot = `<p class="who">מחובר: <span dir="ltr">${esc(user.email)}</span><button class="lnk" id="logout">יציאה</button></p>`;
+  if (!loaded) return '<p class="muted">טוען אירועים…</p>' + foot;
+  if (!events.length) return `<section class="emptyhome"><p>עוד אין אירועים. אפשר ליצור אירוע חדש, או לפתוח את הדוגמה של תרצה ושחר ולראות איך זה עובד.</p><button class="pri" id="new">+ אירוע חדש</button><button class="sec" id="demo">פתח את הדוגמה</button></section>` + foot;
+  const t = todayStr();
+  const up = events.filter(e => !e.date || e.date >= t).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
+  const past = events.filter(e => e.date && e.date < t).sort((a, b) => b.date.localeCompare(a.date));
+  const card = e => { const p = prog(e); return `<button class="card" data-open="${esc(e.id)}">${e.date === t ? '<span class="badge">היום</span>' : ''}<b>${esc(title(e))}</b><span>${esc(fmtDate(e.date))}${e.venue ? ' · ' + esc(e.venue) : ''}</span><div class="bar sm"><i style="width:${p.pct}%"></i></div><small>${p.dn} מתוך ${p.tot} צולמו</small></button>`; };
+  return `<button class="pri" id="new">+ אירוע חדש</button>
+  ${up.length ? `<h2 class="lh">קרובים</h2><div class="list">${up.map(card).join('')}</div>` : ''}
+  ${past.length ? `<h2 class="lh">עברו</h2><div class="list">${past.map(card).join('')}</div>` : ''}` + foot;
+}
+function rShoot(e) {
+  const L = shots(e), p = prog(e, L);
+  const notes = e.notes.filter(n => n.text.trim()), nd = notes.filter(n => e.done['n|' + n.id]).length;
+  let h = `<section class="sum"><div class="bar"><i style="width:${p.pct}%"></i></div><div class="cnt"><b>${p.dn}/${p.tot}</b>צילומים · ${p.pct}%</div>
+  <label class="tog"><input type="checkbox" id="hide" ${hideDone ? 'checked' : ''}> הסתר מה שכבר צולם</label></section>`;
+  L.forEach(g => {
+    const rs = g.rows.map(r => {
+      if (r.info) return `<div class="row info"><div class="rt"><b>${esc(r.title)}</b><small>${esc(r.sub)}</small></div></div>`;
+      const all = r.ch.every(c => e.done[r.k + '|' + c[0]]); if (all && hideDone) return '';
+      return `<div class="row${all ? ' ok' : ''}"><div class="rt"><b>${esc(r.title)}</b>${r.sub ? `<small>${esc(r.sub)}</small>` : ''}${r.note ? `<em>${esc(r.note)}</em>` : ''}</div><div class="chips">${r.ch.map(c => { const on = !!e.done[r.k + '|' + c[0]]; return `<button class="chip${on ? ' on' : ''}" data-k="${esc(r.k + '|' + c[0])}" aria-pressed="${on}">${esc(c[1])}</button>`; }).join('')}${r.custom ? `<button class="x" data-delc="${esc(r.custom)}" aria-label="מחק צילום">×</button>` : ''}</div></div>`;
+    }).join('');
+    h += `<section class="grp"><h2>${esc(g.head)}</h2>${rs || '<p class="empty">הכל צולם ✓</p>'}</section>`;
+  });
+  h += `<form id="addc" class="addc"><input id="cname" placeholder="הוסף צילום, למשל: הזוג עם החברות" aria-label="צילום נוסף"><button>הוסף</button></form>`;
+  if (notes.length) h += `<section class="grp"><h2>דגשים <small class="sm2">${nd}/${notes.length}</small></h2>${notes.map(n => { const on = !!e.done['n|' + n.id]; return `<button class="nchk${on ? ' on' : ''}" data-k="${esc('n|' + n.id)}" aria-pressed="${on}"><i class="dot"></i><span>${esc(n.text)}</span></button>`; }).join('')}</section>`;
+  return h;
+}
+function rDet(e) {
+  const f = (lab, key, type = 'text') => `<label class="fld"><span>${lab}</span><input type="${type}" data-f="${key}" value="${esc(e[key])}"></label>`;
+  const mf = (lab, key) => `<div class="fld"><label class="fld0"><span>${lab}</span><input data-f="${key}" value="${esc(e[key])}"></label><a class="map" data-map="${key}" href="${esc(mapUrl(e[key]))}" target="_blank" rel="noopener"${e[key].trim() ? '' : ' hidden'}>📍 פתח בגוגל מפות</a></div>`;
+  const nm = si => `<label class="fld"><span>${SIDE[si]}</span><input data-side="${si}" data-sf="name" value="${esc(e.sides[si].name)}"></label>`;
+  return `<section class="form"><div class="two">${nm(0)}${nm(1)}</div>${f('תאריך', 'date', 'date')}${mf('התארגנות', 'prep')}${mf('אולם', 'venue')}<a class="map" id="wz" href="${esc(wazeUrl(e.venue))}" target="_blank" rel="noopener"${e.prep.trim() && e.venue.trim() ? '' : ' hidden'}>🚗 נווט מההתארגנות לאולם ב־Waze</a>
+  <div class="two">${f('קבלת פנים', 'recTime', 'time')}${f('צילומי משפחות', 'famTime', 'time')}</div>
+  <div class="fld"><span>דגשים כלליים (לדוגמה: לצלם מיתוג, לצלם כלה עם המלוות, לוקיישנים לצילום...)</span><div class="nl">${e.notes.map(n => `<div class="nrow"><i class="dot"></i><input data-note="${esc(n.id)}" value="${esc(n.text)}" enterkeyhint="next" aria-label="דגש"><button class="x" data-deln="${esc(n.id)}" aria-label="מחק דגש">×</button></div>`).join('')}</div>
+  <button class="add" data-addnote="1">+ דגש</button></div>
+  <button class="del" id="delev">מחק אירוע</button></section>`;
+}
+function rSide(e, si) {
+  const sd = e.sides[si];
+  const f = (lab, key) => `<label class="fld"><span>${lab}</span><input data-side="${si}" data-sf="${key}" value="${esc(sd[key])}"></label>`;
+  const li = (list, it, fields) => `<div class="item">${fields.map(([k, lab, num]) => `<label class="fld${num ? ' n' : ''}"><span>${lab}</span><input ${num ? 'type="number" inputmode="numeric" min="0"' : ''} data-side="${si}" data-list="${list}" data-id="${esc(it.id)}" data-lf="${k}" value="${esc(it[k])}"></label>`).join('')}<button class="x" data-del="${list}" data-side="${si}" data-id="${esc(it.id)}" aria-label="מחק">×</button></div>`;
+  const nm = sd.name.trim();
+  return `<section class="form"><h2 class="sh"><small>צד ${SIDE[si]}</small>${nm ? esc(nm) : `<span class="muted">עוד לא הוזן שם – אפשר להזין בלשונית "פרטים"</span>`}</h2>
+  <h3>הורים</h3><label class="chk"><input type="checkbox" data-side="${si}" data-sf="absent" ${sd.absent ? 'checked' : ''}> ההורים לא מגיעים</label>
+  <div class="two">${f('אמא', 'mom')}${f('אבא', 'dad')}</div>${f('הערה על ההורים', 'pnote')}
+  <h3>אחים ואחיות</h3>${sd.sibs.map(b => li('sibs', b, [['name', 'שם'], ['spouse', 'נשוי/אה ל־'], ['kids', 'ילדים', 1], ['note', 'הערה']])).join('')}<button class="add" data-add="sibs" data-side="${si}">+ אח / אחות</button>
+  <h3>סבים וסבתות</h3>${sd.grand.map(g => li('grand', g, [['name', 'שמות'], ['note', 'הערה']])).join('')}<button class="add" data-add="grand" data-side="${si}">+ סבא / סבתא</button>
+  <h3>נוספים</h3>${sd.extras.map(x => li('extras', x, [['name', 'שם'], ['note', 'הערה']])).join('')}<button class="add" data-add="extras" data-side="${si}">+ בן משפחה נוסף</button></section>`;
+}
+function render(keep) {
+  if (!user) return;
+  const y = window.scrollY, e = cur();
+  if (!e) { curId = null; app.innerHTML = rHome(); }
+  else {
+    ttl.textContent = title(e); back.hidden = false;
+    const tabs = [['shoot', 'צ׳ק ליסט צילומי משפחות'], ['det', 'פרטים'], ['s0', 'צד ' + SIDE[0]], ['s1', 'צד ' + SIDE[1]]];
+    const body = tab === 'shoot' ? rShoot(e) : tab === 'det' ? rDet(e) : rSide(e, tab === 's0' ? 0 : 1);
+    app.innerHTML = `<nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</nav>` + body;
+  }
+  if (keep) window.scrollTo(0, y);
+}
+function open(id, t) { curId = id; tab = t || 'shoot'; try { localStorage.setItem(LAST, id || ''); } catch (x) {} window.scrollTo(0, 0); render(); }
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 6000); }
+function setSync() { syncEl.textContent = !user ? '' : !navigator.onLine ? 'אין חיבור – נשמר בטלפון' : fromCache ? 'מתחבר…' : 'מסונכרן'; }
+function fail(err) {
+  const code = err && err.code;
+  if (code === 'permission-denied') toast('לחשבון הזה אין הרשאה. צריך להוסיף את האימייל שלו לכללי האבטחה ב־Firebase.');
+  else toast('שגיאה בשמירה' + (code ? ' (' + code + ')' : ''));
+  console.error(err);
+}
+
+/* ---------- saving ---------- */
+const ref = id => F.doc(db, 'events', id);
+function payload(e) { const { id, done, custom, ...rest } = e; return JSON.parse(JSON.stringify(rest)); }
+function touch(e) { e.updated = Date.now(); pending[e.id] = true; clearTimeout(timers[e.id]); timers[e.id] = setTimeout(() => flush(e.id), 600); }
+async function flush(id) {
+  if (busy[id]) { again[id] = 1; return; }
+  const e = events.find(x => x.id === id); if (!e) { pending[id] = false; return; }
+  busy[id] = 1;
+  try { await F.setDoc(ref(id), payload(e), { merge: true }); } catch (err) { fail(err); }
+  busy[id] = 0;
+  if (again[id]) { again[id] = 0; flush(id); } else pending[id] = false;
+}
+async function create(e, t) {
+  events.unshift(e); open(e.id, t);
+  try { await F.setDoc(ref(e.id), { ...payload(e), done: {}, custom: [], createdBy: user.email, created: Date.now() }); } catch (err) { fail(err); }
+}
+async function mark(e, k) {
+  const on = !e.done[k]; if (on) e.done[k] = Date.now(); else delete e.done[k];
+  render(true);
+  try { await F.updateDoc(ref(e.id), new F.FieldPath('done', k), on ? Date.now() : F.deleteField()); } catch (err) { fail(err); }
+}
+async function addCustom(e, name) {
+  const c = { id: uid(), name }; e.custom.push(c); render(true);
+  const n = $('cname'); if (n) n.focus();
+  try { await F.updateDoc(ref(e.id), { custom: F.arrayUnion(c) }); } catch (err) { fail(err); }
+}
+async function delCustom(e, id) {
+  const c = e.custom.find(x => x.id === id); if (!c) return;
+  e.custom = e.custom.filter(x => x !== c); render(true);
+  try { await F.updateDoc(ref(e.id), { custom: F.arrayRemove(c) }); } catch (err) { fail(err); }
+}
+async function delEvent(e) {
+  events = events.filter(x => x !== e); curId = null; try { localStorage.setItem(LAST, ''); } catch (x) {} render();
+  try { await F.deleteDoc(ref(e.id)); } catch (err) { fail(err); }
+}
+function listen() {
+  unsub = F.onSnapshot(F.collection(db, 'events'), { includeMetadataChanges: true }, snap => {
+    const a = document.activeElement, focused = !!(a && a.matches && a.matches('#app input:not([type=checkbox]), #app textarea'));
+    const old = Object.fromEntries(events.map(e => [e.id, e]));
+    events = snap.docs.map(d => {
+      const data = norm({ ...d.data(), id: d.id }), loc = old[d.id];
+      if (loc && (pending[d.id] || (focused && d.id === curId))) { loc.done = data.done; loc.custom = data.custom; return loc; }
+      return data;
+    });
+    fromCache = snap.metadata.fromCache; loaded = true; setSync();
+    if (!restored) { restored = true; let last = ''; try { last = localStorage.getItem(LAST) || ''; } catch (x) {} if (!curId && last && events.some(x => x.id === last)) { curId = last; tab = 'shoot'; } }
+    if (focused) return;
+    render(true);
+  }, err => { fail(err); loaded = true; render(); });
+}
+
+/* ---------- events ---------- */
+function focusNote(id, atEnd) { const i = app.querySelector(`[data-note="${id}"]`); if (i) { i.focus(); if (atEnd) { const l = i.value.length; i.setSelectionRange(l, l); } } }
+app.addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b || !user) return;
+  if (b.dataset.open) { open(b.dataset.open); return; }
+  if (b.id === 'new') { create(newEvent(), 'det'); return; }
+  if (b.id === 'demo') { create(sample(), 'shoot'); return; }
+  if (b.id === 'logout') { A.signOut(auth); return; }
+  if (b.dataset.tab) { tab = b.dataset.tab; render(); return; }
+  const e = cur(); if (!e) return;
+  if (b.dataset.k) { mark(e, b.dataset.k); return; }
+  if (b.dataset.delc) { delCustom(e, b.dataset.delc); return; }
+  if (b.dataset.add) { const sd = e.sides[+b.dataset.side]; const it = { id: uid(), name: '', note: '' }; if (b.dataset.add === 'sibs') { it.spouse = ''; it.kids = 0; } sd[b.dataset.add].push(it); touch(e); render(true); const inp = app.querySelector(`[data-id="${it.id}"]`); if (inp) inp.focus(); return; }
+  if (b.dataset.del) { const sd = e.sides[+b.dataset.side]; sd[b.dataset.del] = sd[b.dataset.del].filter(x => x.id !== b.dataset.id); touch(e); render(true); return; }
+  if (b.dataset.deln) { e.notes = e.notes.filter(x => x.id !== b.dataset.deln); touch(e); render(true); return; }
+  if (b.dataset.addnote) { const n = mkNote(); e.notes.push(n); touch(e); render(true); focusNote(n.id); return; }
+  if (b.id === 'delev') { if (b.dataset.arm) { delEvent(e); return; } b.dataset.arm = '1'; b.textContent = 'לחץ שוב לאישור המחיקה'; return; }
+});
+app.addEventListener('input', ev => {
+  const t = ev.target, e = cur(); if (!e) return;
+  if (t.dataset.f) {
+    e[t.dataset.f] = t.value;
+    const a = app.querySelector(`[data-map="${t.dataset.f}"]`); if (a) { a.href = mapUrl(t.value); a.hidden = !t.value.trim(); }
+    const w = $('wz'); if (w) { w.href = wazeUrl(e.venue); w.hidden = !(e.prep.trim() && e.venue.trim()); }
+  } else if (t.dataset.note) { const n = e.notes.find(x => x.id === t.dataset.note); if (n) n.text = t.value; }
+  else if (t.dataset.sf) { e.sides[+t.dataset.side][t.dataset.sf] = t.type === 'checkbox' ? t.checked : t.value; if (t.dataset.sf === 'name') ttl.textContent = title(e); }
+  else if (t.dataset.lf) { const it = e.sides[+t.dataset.side][t.dataset.list].find(x => x.id === t.dataset.id); if (it) it[t.dataset.lf] = t.dataset.lf === 'kids' ? Math.max(0, parseInt(t.value, 10) || 0) : t.value; }
+  else return;
+  touch(e);
+});
+app.addEventListener('keydown', ev => {
+  const t = ev.target, e = cur(); if (!e || !t.dataset || !t.dataset.note || ev.isComposing) return;
+  const i = e.notes.findIndex(x => x.id === t.dataset.note); if (i < 0) return;
+  if (ev.key === 'Enter') { ev.preventDefault(); const n = mkNote(); e.notes.splice(i + 1, 0, n); touch(e); render(true); focusNote(n.id); }
+  else if (ev.key === 'Backspace' && t.value === '' && e.notes.length > 1) { ev.preventDefault(); const prev = e.notes[i - 1] || e.notes[i + 1]; e.notes.splice(i, 1); touch(e); render(true); focusNote(prev.id, true); }
+});
+app.addEventListener('change', ev => { if (ev.target.id === 'hide') { hideDone = ev.target.checked; render(true); } });
+app.addEventListener('submit', ev => {
+  ev.preventDefault();
+  if (ev.target.id === 'login') {
+    const em = $('em').value.trim(), pw = $('pw').value;
+    const btn = ev.target.querySelector('button'); btn.disabled = true; btn.textContent = 'מתחבר…';
+    A.signInWithEmailAndPassword(auth, em, pw).catch(err => {
+      const c = err && err.code;
+      rLogin(c === 'auth/too-many-requests' ? 'יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.' : c === 'auth/network-request-failed' ? 'אין חיבור לאינטרנט.' : 'אימייל או סיסמה שגויים.');
+      const i = $('em'); if (i) i.value = em;
+    });
+    return;
+  }
+  if (ev.target.id === 'addc') { const e = cur(), v = ($('cname').value || '').trim(); if (e && v) addCustom(e, v); }
+});
+back.addEventListener('click', () => { curId = null; try { localStorage.setItem(LAST, ''); } catch (x) {} render(); window.scrollTo(0, 0); });
+window.addEventListener('online', setSync);
+window.addEventListener('offline', setSync);
+
+/* ---------- start ---------- */
+const configured = firebaseConfig && firebaseConfig.apiKey && !/PASTE/.test(firebaseConfig.apiKey);
+if (!configured) {
+  app.innerHTML = `<section class="setup"><h2>כמעט מוכן</h2><p>צריך להדביק את הגדרות Firebase בקובץ <b dir="ltr">firebase-config.js</b> (שלב 4 במדריך), ואז לרענן.</p></section>`;
+} else {
+  try {
+    const [appMod, authMod, fsMod] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
+    A = authMod; F = fsMod;
+    const fa = appMod.initializeApp(firebaseConfig);
+    auth = A.getAuth(fa);
+    try { db = F.initializeFirestore(fa, { localCache: F.persistentLocalCache({ tabManager: F.persistentMultipleTabManager() }) }); }
+    catch (x) { db = F.getFirestore(fa); }
+    A.onAuthStateChanged(auth, u => {
+      user = u; if (unsub) { unsub(); unsub = null; }
+      events = []; loaded = false; restored = false; curId = null; setSync();
+      if (!u) { rLogin(); return; }
+      render(); listen();
+    });
+  } catch (err) {
+    console.error(err);
+    app.innerHTML = '<p class="err">לא הצלחתי להתחבר לשרת. בדוק חיבור לאינטרנט ורענן.</p>';
+  }
+}
