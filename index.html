@@ -187,14 +187,13 @@ body{font-size:16px}
 .top #back{grid-column:1;grid-row:1;justify-self:start}
 .top h1{grid-column:2;grid-row:1;text-align:center;font-size:clamp(16px,4.8vw,20px);white-space:normal;text-wrap:balance;line-height:1.2}
 .top .sync{grid-column:3;grid-row:1;justify-self:end;font-size:11px;text-align:end;white-space:normal;line-height:1.2}
-.sync.on,.sync.wait,.sync.off{position:relative;width:12px;height:12px;border-radius:50%;padding:0}
-.sync.on{background:#2fbf71}
-.sync.on::after{content:"";position:absolute;inset:0;border-radius:50%;background:#2fbf71;animation:pulse 1.8s ease-out infinite}
-.sync.wait{background:#f0a83a;animation:blink 1s ease-in-out infinite}
-.sync.off{background:#d9534f}
-@keyframes pulse{0%{transform:scale(1);opacity:.6}100%{transform:scale(2.6);opacity:0}}
-@keyframes blink{50%{opacity:.35}}
-@media(prefers-reduced-motion:reduce){.sync.on::after,.sync.wait{animation:none}}
+.sync.on,.sync.wait,.sync.off{position:relative;width:28px;height:32px;padding:0;--st:#2fbf71;background:var(--st);-webkit-mask:url(logo-mark.png) center/contain no-repeat;mask:url(logo-mark.png) center/contain no-repeat}
+.sync.wait{--st:#f0a83a;animation:blink 1s ease-in-out infinite}
+.sync.off{--st:#d9534f}
+.sync.on{animation:glow 2s ease-in-out infinite}
+@keyframes glow{0%,100%{opacity:1}50%{opacity:.45}}
+@keyframes blink{50%{opacity:.3}}
+@media(prefers-reduced-motion:reduce){.sync.on,.sync.wait{animation:none}}
 </style>
 </head>
 <body>
