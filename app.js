@@ -89,7 +89,7 @@ function rLogin(msg) {
   ${msg ? `<p class="err">${esc(msg)}</p>` : ''}<button class="pri">כניסה</button></form><p class="credit">עיצוב ופיתוח: דניאל כהן</p>`;
 }
 function rHome() {
-  ttl.textContent = 'האירועים שלנו'; back.hidden = true;
+  ttl.textContent = 'ליצ׳ליסט-ניהול אירוע'; back.hidden = true;
   const foot = `<p class="who">מחובר: <span dir="ltr">${esc(shownName(user.email))}</span><button class="lnk" id="logout">יציאה</button></p><p class="credit">עיצוב ופיתוח: דניאל כהן</p>`;
   if (!loaded) return '<p class="muted">טוען אירועים…</p>' + foot;
   if (!events.length) return `<section class="emptyhome"><p>עוד אין אירועים. אפשר ליצור אירוע חדש, או לפתוח את הדוגמה של תרצה ושחר ולראות איך זה עובד.</p><button class="pri" id="new">+ אירוע חדש</button><button class="sec" id="demo">פתח את הדוגמה</button></section>` + foot;
@@ -182,7 +182,13 @@ function render(keep) {
 }
 function open(id, t) { curId = id; tab = t || 'shoot'; try { localStorage.setItem(LAST, id || ''); } catch (x) {} window.scrollTo(0, 0); render(); }
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 6000); }
-function setSync() { syncEl.textContent = !user ? '' : !navigator.onLine ? 'אין חיבור – נשמר בטלפון' : fromCache ? 'מתחבר…' : 'מסונכרן'; }
+function setSync() {
+  const st = !user ? '' : !navigator.onLine ? 'off' : fromCache ? 'wait' : 'on';
+  const label = { on: 'מחובר ומסונכרן', wait: 'מתחבר…', off: 'אין חיבור – הסימונים נשמרים בטלפון' }[st] || '';
+  syncEl.textContent = ''; syncEl.className = 'sync ' + st; syncEl.title = label;
+  if (label) syncEl.setAttribute('aria-label', label); else syncEl.removeAttribute('aria-label');
+  syncEl.setAttribute('role', 'status');
+}
 function fail(err) {
   const code = err && err.code;
   if (code === 'permission-denied') toast('לחשבון הזה אין הרשאה. צריך להוסיף את האימייל שלו לכללי האבטחה ב־Firebase.');

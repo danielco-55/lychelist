@@ -183,6 +183,18 @@ body{font-size:16px}
 .addc button{min-height:42px;border-radius:10px;background:var(--acc);color:var(--accink);font-size:15px}
 .hint{font-size:13px}
 .empty{font-size:14px;padding:6px 0}
+.top{display:grid;grid-template-columns:56px minmax(0,1fr) 56px;align-items:center;gap:6px}
+.top #back{grid-column:1;grid-row:1;justify-self:start}
+.top h1{grid-column:2;grid-row:1;text-align:center;font-size:clamp(16px,4.8vw,20px);white-space:normal;text-wrap:balance;line-height:1.2}
+.top .sync{grid-column:3;grid-row:1;justify-self:end;font-size:11px;text-align:end;white-space:normal;line-height:1.2}
+.sync.on,.sync.wait,.sync.off{position:relative;width:12px;height:12px;border-radius:50%;padding:0}
+.sync.on{background:#2fbf71}
+.sync.on::after{content:"";position:absolute;inset:0;border-radius:50%;background:#2fbf71;animation:pulse 1.8s ease-out infinite}
+.sync.wait{background:#f0a83a;animation:blink 1s ease-in-out infinite}
+.sync.off{background:#d9534f}
+@keyframes pulse{0%{transform:scale(1);opacity:.6}100%{transform:scale(2.6);opacity:0}}
+@keyframes blink{50%{opacity:.35}}
+@media(prefers-reduced-motion:reduce){.sync.on::after,.sync.wait{animation:none}}
 </style>
 </head>
 <body>
