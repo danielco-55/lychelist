@@ -24,7 +24,8 @@ const pending = {}, timers = {}, busy = {}, again = {};
 const cur = () => events.find(x => x.id === curId) || null;
 
 function norm(e) {
-  for (const k of ['date', 'venue', 'prep', 'famTime', 'recTime']) e[k] = typeof e[k] === 'string' ? e[k] : '';
+  for (const k of ['date', 'venue', 'prep', 'famTime', 'recTime', 'phMain', 'phVideo', 'phFamily']) e[k] = typeof e[k] === 'string' ? e[k] : '';
+  e.crewX = (Array.isArray(e.crewX) ? e.crewX : []).map(c => ({ id: c.id || uid(), role: c.role || '', name: c.name || '' }));
   for (const k of ['notes', 'locs']) e[k] = (Array.isArray(e[k]) ? e[k] : []).map(n => ({ id: n.id || uid(), text: n.text || '' }));
   const sides = Array.isArray(e.sides) ? e.sides : [];
   e.sides = [0, 1].map(i => { const s = sides[i] || {}; return Object.assign(blankSide(), s, { grand: s.grand || [], sibs: s.sibs || [], extras: s.extras || [] }); });
@@ -99,6 +100,7 @@ function rHome() {
   let n = 0;
   const folder = e => {
     const i = n++, p = prog(e), sel = selFolder === e.id;
+    const crew = [['צלם ראשי', e.phMain], ['צלם וידיאו', e.phVideo], ['צלם משפחות', e.phFamily], ...e.crewX.map(c => [c.role || 'צלם נוסף', c.name])].filter(x => x[1] && x[1].trim());
     const notes = e.notes.filter(x => x.text.trim()).length, locs = e.locs.filter(x => x.text.trim()).length;
     const sibs = e.sides[0].sibs.length + e.sides[1].sibs.length;
     const facts = [e.recTime && 'קבלת פנים ' + e.recTime, e.famTime && 'צילומי משפחות ' + e.famTime].filter(Boolean);
@@ -107,6 +109,7 @@ function rHome() {
       <button class="ftab" data-fid="${esc(e.id)}" aria-expanded="${sel}"><span class="fdate">${esc(fmtDate(e.date))}</span>${e.date === t ? '<span class="badge">היום</span>' : ''}</button>
       <button class="fface" data-fid="${esc(e.id)}" aria-expanded="${sel}"><b>${esc(title(e))}</b><span class="fsub">${e.venue ? esc(e.venue) : 'אולם לא הוזן'}</span></button>
       <div class="fbody"><div class="finner">
+        ${crew.length ? `<div class="fcrew"><span class="fch">צלמים</span>${crew.map(([r, n]) => `<p class="fline"><span class="fr">${esc(r)}:</span> ${esc(n)}</p>`).join('')}</div>` : ''}
         ${facts.length ? `<div class="ffacts">${facts.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
         ${places.map(x => `<p class="fline">${esc(x)}</p>`).join('')}
         <p class="fline">${sibs ? sibs + ' אחים ואחיות' : 'משפחות עוד לא הוזנו'}${notes ? ' · ' + notes + ' דגשים' : ''}${locs ? ' · ' + locs + ' לוקיישנים' : ''}</p>
@@ -150,7 +153,11 @@ function rDet(e) {
   const f = (lab, key, type = 'text') => `<label class="fld"><span>${lab}</span><input type="${type}" data-f="${key}" value="${esc(e[key])}"></label>`;
   const mf = (lab, key) => `<div class="fld"><label class="fld0"><span>${lab}</span><input data-f="${key}" value="${esc(e[key])}"></label><a class="map" data-map="${key}" href="${esc(mapUrl(e[key]))}" target="_blank" rel="noopener"${e[key].trim() ? '' : ' hidden'}>📍 פתח בגוגל מפות</a></div>`;
   const nm = si => `<label class="fld"><span>${SIDE[si]}</span><input data-side="${si}" data-sf="name" value="${esc(e.sides[si].name)}"></label>`;
-  return `<section class="form"><div class="two">${nm(0)}${nm(1)}</div>${f('תאריך', 'date', 'date')}${mf('התארגנות', 'prep')}${mf('אולם', 'venue')}<a class="map" id="wz" href="${esc(wazeUrl(e.venue))}" target="_blank" rel="noopener"${e.prep.trim() && e.venue.trim() ? '' : ' hidden'}>🚗 נווט מההתארגנות לאולם ב־Waze</a>
+  const crewX = e.crewX.map(c => `<div class="crow"><input data-cx="${esc(c.id)}" data-cf="role" value="${esc(c.role)}" placeholder="תפקיד, למשל: וידיאו משפחות" aria-label="תפקיד"><input data-cx="${esc(c.id)}" data-cf="name" value="${esc(c.name)}" placeholder="שם" aria-label="שם הצלם"><button class="x" data-delcx="${esc(c.id)}" aria-label="מחק צלם">×</button></div>`).join('');
+  return `<section class="form"><div class="two">${nm(0)}${nm(1)}</div>
+  <h3 class="crewh">צלמים</h3>${f('צלם ראשי', 'phMain')}${f('צלם וידיאו', 'phVideo')}${f('צלם משפחות', 'phFamily')}
+  ${crewX}<button class="add" data-addcx="1">+ צלם נוסף</button>
+  <h3 class="crewh">האירוע</h3>${f('תאריך', 'date', 'date')}${mf('התארגנות', 'prep')}${mf('אולם', 'venue')}<a class="map" id="wz" href="${esc(wazeUrl(e.venue))}" target="_blank" rel="noopener"${e.prep.trim() && e.venue.trim() ? '' : ' hidden'}>🚗 נווט מההתארגנות לאולם ב־Waze</a>
   <div class="two">${f('קבלת פנים', 'recTime', 'time')}${f('צילומי משפחות', 'famTime', 'time')}</div>
   ${dotList(e, 'notes', 'דגשים כלליים (לדוגמה: לצלם מיתוג, לצלם כלה עם המלוות...)', 'דגש')}
   ${dotList(e, 'locs', 'לוקיישנים לצילומים', 'לוקיישן')}
@@ -174,7 +181,7 @@ function render(keep) {
   if (!e) { curId = null; app.innerHTML = rHome(); }
   else {
     ttl.textContent = title(e); back.hidden = false;
-    const tabs = [['shoot', 'צ׳ק ליסט צילומי משפחות'], ['det', 'פרטים'], ['s0', 'צד ' + SIDE[0]], ['s1', 'צד ' + SIDE[1]]];
+    const tabs = [['det', 'פרטים'], ['shoot', 'צ׳ק ליסט צילומי משפחות'], ['s0', 'צד ' + SIDE[0]], ['s1', 'צד ' + SIDE[1]]];
     const body = tab === 'shoot' ? rShoot(e) : tab === 'det' ? rDet(e) : rSide(e, tab === 's0' ? 0 : 1);
     app.innerHTML = `<nav class="tabs">${tabs.map(([k, l]) => `<button data-tab="${k}" class="${tab === k ? 'on' : ''}">${esc(l)}</button>`).join('')}</nav>` + body;
   }
@@ -273,6 +280,8 @@ app.addEventListener('click', ev => {
   if (b.dataset.delc) { delCustom(e, b.dataset.delc); return; }
   if (b.dataset.add) { const sd = e.sides[+b.dataset.side]; const it = { id: uid(), name: '', note: '' }; if (b.dataset.add === 'sibs') { it.spouse = ''; it.kids = 0; } sd[b.dataset.add].push(it); touch(e); render(true); const inp = app.querySelector(`[data-id="${it.id}"]`); if (inp) inp.focus(); return; }
   if (b.dataset.del) { const sd = e.sides[+b.dataset.side]; sd[b.dataset.del] = sd[b.dataset.del].filter(x => x.id !== b.dataset.id); touch(e); render(true); return; }
+  if (b.dataset.addcx) { const c = { id: uid(), role: '', name: '' }; e.crewX.push(c); touch(e); render(true); const i = app.querySelector(`[data-cx="${c.id}"]`); if (i) i.focus(); return; }
+  if (b.dataset.delcx) { e.crewX = e.crewX.filter(c => c.id !== b.dataset.delcx); touch(e); render(true); return; }
   if (b.dataset.deln) { const k = b.dataset.nk || 'notes'; e[k] = e[k].filter(x => x.id !== b.dataset.deln); touch(e); render(true); return; }
   if (b.dataset.addnote) { const k = b.dataset.addnote === 'locs' ? 'locs' : 'notes'; const n = mkNote(); e[k].push(n); touch(e); render(true); focusNote(n.id); return; }
   if (b.id === 'delev') { if (b.dataset.arm) { delEvent(e); return; } b.dataset.arm = '1'; b.textContent = 'לחץ שוב לאישור המחיקה'; return; }
@@ -283,6 +292,7 @@ app.addEventListener('input', ev => {
     e[t.dataset.f] = t.value;
     const a = app.querySelector(`[data-map="${t.dataset.f}"]`); if (a) { a.href = mapUrl(t.value); a.hidden = !t.value.trim(); }
     const w = $('wz'); if (w) { w.href = wazeUrl(e.venue); w.hidden = !(e.prep.trim() && e.venue.trim()); }
+  } else if (t.dataset.cx) { const c = e.crewX.find(x => x.id === t.dataset.cx); if (c) c[t.dataset.cf] = t.value;
   } else if (t.dataset.note) { const n = e[t.dataset.nk || 'notes'].find(x => x.id === t.dataset.note); if (n) n.text = t.value; }
   else if (t.dataset.sf) { e.sides[+t.dataset.side][t.dataset.sf] = t.type === 'checkbox' ? t.checked : t.value; if (t.dataset.sf === 'name') ttl.textContent = title(e); }
   else if (t.dataset.lf) { const it = e.sides[+t.dataset.side][t.dataset.list].find(x => x.id === t.dataset.id); if (it) it[t.dataset.lf] = t.dataset.lf === 'kids' ? Math.max(0, parseInt(t.value, 10) || 0) : t.value; }
