@@ -25,7 +25,7 @@ const cur = () => events.find(x => x.id === curId) || null;
 
 function norm(e) {
   for (const k of ['date', 'venue', 'prep', 'famTime', 'recTime']) e[k] = typeof e[k] === 'string' ? e[k] : '';
-  e.notes = (Array.isArray(e.notes) ? e.notes : []).map(n => ({ id: n.id || uid(), text: n.text || '' }));
+  for (const k of ['notes', 'locs']) e[k] = (Array.isArray(e[k]) ? e[k] : []).map(n => ({ id: n.id || uid(), text: n.text || '' }));
   const sides = Array.isArray(e.sides) ? e.sides : [];
   e.sides = [0, 1].map(i => { const s = sides[i] || {}; return Object.assign(blankSide(), s, { grand: s.grand || [], sibs: s.sibs || [], extras: s.extras || [] }); });
   e.custom = Array.isArray(e.custom) ? e.custom : [];
@@ -33,7 +33,7 @@ function norm(e) {
   return e;
 }
 function newEvent() {
-  return { id: F.doc(F.collection(db, 'events')).id, date: '', venue: '', prep: '', famTime: '', recTime: '', notes: [mkNote()], sides: [blankSide(), blankSide()], custom: [], done: {}, updated: Date.now() };
+  return { id: F.doc(F.collection(db, 'events')).id, date: '', venue: '', prep: '', famTime: '', recTime: '', notes: [mkNote()], locs: [mkNote()], sides: [blankSide(), blankSide()], custom: [], done: {}, updated: Date.now() };
 }
 function sample() {
   const e = newEvent();
@@ -99,7 +99,7 @@ function rHome() {
   let n = 0;
   const folder = e => {
     const i = n++, p = prog(e), sel = selFolder === e.id;
-    const notes = e.notes.filter(x => x.text.trim()).length;
+    const notes = e.notes.filter(x => x.text.trim()).length, locs = e.locs.filter(x => x.text.trim()).length;
     const sibs = e.sides[0].sibs.length + e.sides[1].sibs.length;
     const facts = [e.recTime && 'קבלת פנים ' + e.recTime, e.famTime && 'צילומי משפחות ' + e.famTime].filter(Boolean);
     const places = [e.prep && 'התארגנות: ' + e.prep, e.venue && 'אולם: ' + e.venue].filter(Boolean);
@@ -109,7 +109,7 @@ function rHome() {
       <div class="fbody"><div class="finner">
         ${facts.length ? `<div class="ffacts">${facts.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
         ${places.map(x => `<p class="fline">${esc(x)}</p>`).join('')}
-        <p class="fline">${sibs ? sibs + ' אחים ואחיות' : 'משפחות עוד לא הוזנו'}${notes ? ' · ' + notes + ' דגשים' : ''}</p>
+        <p class="fline">${sibs ? sibs + ' אחים ואחיות' : 'משפחות עוד לא הוזנו'}${notes ? ' · ' + notes + ' דגשים' : ''}${locs ? ' · ' + locs + ' לוקיישנים' : ''}</p>
         <div class="bar sm"><i style="width:${p.pct}%"></i></div><small class="fprog">${p.dn} מתוך ${p.tot} צולמו</small>
         <button class="fopen" data-open="${esc(e.id)}">פתח את התיאום ←</button>
       </div></div></div>`;
@@ -127,7 +127,6 @@ function rHome() {
 }
 function rShoot(e) {
   const L = shots(e), p = prog(e, L);
-  const notes = e.notes.filter(n => n.text.trim()), nd = notes.filter(n => e.done['n|' + n.id]).length;
   let h = `<section class="sum"><div class="bar"><i style="width:${p.pct}%"></i></div><div class="cnt"><b>${p.dn}/${p.tot}</b>צילומים · ${p.pct}%</div>
   <label class="tog"><input type="checkbox" id="hide" ${hideDone ? 'checked' : ''}> הסתר מה שכבר צולם</label></section>`;
   L.forEach(g => {
@@ -139,8 +138,13 @@ function rShoot(e) {
     h += `<section class="grp"><h2>${esc(g.head)}</h2>${rs || '<p class="empty">הכל צולם ✓</p>'}</section>`;
   });
   h += `<form id="addc" class="addc"><input id="cname" placeholder="הוסף צילום, למשל: הזוג עם החברות" aria-label="צילום נוסף"><button>הוסף</button></form>`;
-  if (notes.length) h += `<section class="grp"><h2>דגשים <small class="sm2">${nd}/${notes.length}</small></h2>${notes.map(n => { const on = !!e.done['n|' + n.id]; return `<button class="nchk${on ? ' on' : ''}" data-k="${esc('n|' + n.id)}" aria-pressed="${on}"><i class="dot"></i><span>${esc(n.text)}</span></button>`; }).join('')}</section>`;
+  const dotSec = (list, pre, head) => { const l = list.filter(n => n.text.trim()); if (!l.length) return ''; const d = l.filter(n => e.done[pre + n.id]).length; return `<section class="grp"><h2>${head} <small class="sm2">${d}/${l.length}</small></h2>${l.map(n => { const on = !!e.done[pre + n.id]; return `<button class="nchk${on ? ' on' : ''}" data-k="${esc(pre + n.id)}" aria-pressed="${on}"><i class="dot"></i><span>${esc(n.text)}</span></button>`; }).join('')}</section>`; };
+  h += dotSec(e.locs, 'l|', 'לוקיישנים לצילומים') + dotSec(e.notes, 'n|', 'דגשים');
   return h;
+}
+function dotList(e, k, label, one) {
+  return `<div class="fld"><span>${label}</span><div class="nl">${e[k].map(n => `<div class="nrow"><i class="dot"></i><input data-note="${esc(n.id)}" data-nk="${k}" value="${esc(n.text)}" enterkeyhint="next" aria-label="${one}"><button class="x" data-deln="${esc(n.id)}" data-nk="${k}" aria-label="מחק ${one}">×</button></div>`).join('')}</div>
+  <button class="add" data-addnote="${k}">+ ${one}</button></div>`;
 }
 function rDet(e) {
   const f = (lab, key, type = 'text') => `<label class="fld"><span>${lab}</span><input type="${type}" data-f="${key}" value="${esc(e[key])}"></label>`;
@@ -148,8 +152,8 @@ function rDet(e) {
   const nm = si => `<label class="fld"><span>${SIDE[si]}</span><input data-side="${si}" data-sf="name" value="${esc(e.sides[si].name)}"></label>`;
   return `<section class="form"><div class="two">${nm(0)}${nm(1)}</div>${f('תאריך', 'date', 'date')}${mf('התארגנות', 'prep')}${mf('אולם', 'venue')}<a class="map" id="wz" href="${esc(wazeUrl(e.venue))}" target="_blank" rel="noopener"${e.prep.trim() && e.venue.trim() ? '' : ' hidden'}>🚗 נווט מההתארגנות לאולם ב־Waze</a>
   <div class="two">${f('קבלת פנים', 'recTime', 'time')}${f('צילומי משפחות', 'famTime', 'time')}</div>
-  <div class="fld"><span>דגשים כלליים (לדוגמה: לצלם מיתוג, לצלם כלה עם המלוות, לוקיישנים לצילום...)</span><div class="nl">${e.notes.map(n => `<div class="nrow"><i class="dot"></i><input data-note="${esc(n.id)}" value="${esc(n.text)}" enterkeyhint="next" aria-label="דגש"><button class="x" data-deln="${esc(n.id)}" aria-label="מחק דגש">×</button></div>`).join('')}</div>
-  <button class="add" data-addnote="1">+ דגש</button></div>
+  ${dotList(e, 'notes', 'דגשים כלליים (לדוגמה: לצלם מיתוג, לצלם כלה עם המלוות...)', 'דגש')}
+  ${dotList(e, 'locs', 'לוקיישנים לצילומים', 'לוקיישן')}
   <button class="del" id="delev">מחק אירוע</button></section>`;
 }
 function rSide(e, si) {
@@ -263,8 +267,8 @@ app.addEventListener('click', ev => {
   if (b.dataset.delc) { delCustom(e, b.dataset.delc); return; }
   if (b.dataset.add) { const sd = e.sides[+b.dataset.side]; const it = { id: uid(), name: '', note: '' }; if (b.dataset.add === 'sibs') { it.spouse = ''; it.kids = 0; } sd[b.dataset.add].push(it); touch(e); render(true); const inp = app.querySelector(`[data-id="${it.id}"]`); if (inp) inp.focus(); return; }
   if (b.dataset.del) { const sd = e.sides[+b.dataset.side]; sd[b.dataset.del] = sd[b.dataset.del].filter(x => x.id !== b.dataset.id); touch(e); render(true); return; }
-  if (b.dataset.deln) { e.notes = e.notes.filter(x => x.id !== b.dataset.deln); touch(e); render(true); return; }
-  if (b.dataset.addnote) { const n = mkNote(); e.notes.push(n); touch(e); render(true); focusNote(n.id); return; }
+  if (b.dataset.deln) { const k = b.dataset.nk || 'notes'; e[k] = e[k].filter(x => x.id !== b.dataset.deln); touch(e); render(true); return; }
+  if (b.dataset.addnote) { const k = b.dataset.addnote === 'locs' ? 'locs' : 'notes'; const n = mkNote(); e[k].push(n); touch(e); render(true); focusNote(n.id); return; }
   if (b.id === 'delev') { if (b.dataset.arm) { delEvent(e); return; } b.dataset.arm = '1'; b.textContent = 'לחץ שוב לאישור המחיקה'; return; }
 });
 app.addEventListener('input', ev => {
@@ -273,7 +277,7 @@ app.addEventListener('input', ev => {
     e[t.dataset.f] = t.value;
     const a = app.querySelector(`[data-map="${t.dataset.f}"]`); if (a) { a.href = mapUrl(t.value); a.hidden = !t.value.trim(); }
     const w = $('wz'); if (w) { w.href = wazeUrl(e.venue); w.hidden = !(e.prep.trim() && e.venue.trim()); }
-  } else if (t.dataset.note) { const n = e.notes.find(x => x.id === t.dataset.note); if (n) n.text = t.value; }
+  } else if (t.dataset.note) { const n = e[t.dataset.nk || 'notes'].find(x => x.id === t.dataset.note); if (n) n.text = t.value; }
   else if (t.dataset.sf) { e.sides[+t.dataset.side][t.dataset.sf] = t.type === 'checkbox' ? t.checked : t.value; if (t.dataset.sf === 'name') ttl.textContent = title(e); }
   else if (t.dataset.lf) { const it = e.sides[+t.dataset.side][t.dataset.list].find(x => x.id === t.dataset.id); if (it) it[t.dataset.lf] = t.dataset.lf === 'kids' ? Math.max(0, parseInt(t.value, 10) || 0) : t.value; }
   else return;
@@ -281,9 +285,9 @@ app.addEventListener('input', ev => {
 });
 app.addEventListener('keydown', ev => {
   const t = ev.target, e = cur(); if (!e || !t.dataset || !t.dataset.note || ev.isComposing) return;
-  const i = e.notes.findIndex(x => x.id === t.dataset.note); if (i < 0) return;
-  if (ev.key === 'Enter') { ev.preventDefault(); const n = mkNote(); e.notes.splice(i + 1, 0, n); touch(e); render(true); focusNote(n.id); }
-  else if (ev.key === 'Backspace' && t.value === '' && e.notes.length > 1) { ev.preventDefault(); const prev = e.notes[i - 1] || e.notes[i + 1]; e.notes.splice(i, 1); touch(e); render(true); focusNote(prev.id, true); }
+  const L = e[t.dataset.nk || 'notes']; const i = L.findIndex(x => x.id === t.dataset.note); if (i < 0) return;
+  if (ev.key === 'Enter') { ev.preventDefault(); const n = mkNote(); L.splice(i + 1, 0, n); touch(e); render(true); focusNote(n.id); }
+  else if (ev.key === 'Backspace' && t.value === '' && L.length > 1) { ev.preventDefault(); const prev = L[i - 1] || L[i + 1]; L.splice(i, 1); touch(e); render(true); focusNote(prev.id, true); }
 });
 app.addEventListener('change', ev => { if (ev.target.id === 'hide') { hideDone = ev.target.checked; render(true); } });
 app.addEventListener('submit', ev => {

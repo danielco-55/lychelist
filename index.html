@@ -155,6 +155,34 @@ textarea{resize:vertical}
 .aface{display:grid;gap:2px;padding:14px 16px 18px;border-radius:2px 2px 16px 16px;background:light-dark(#5d5a55,#3a3835);color:light-dark(#fff,#e8e6e2);box-shadow:0 8px 0 -3px light-dark(#8a8680,#2a2826),0 16px 0 -6px light-dark(#b3afa8,#222)}
 .aface b{font-size:22px;font-weight:800}.aface span{font-size:14px;opacity:.8}
 .credit{margin:18px 0 0;text-align:center;font-size:13px;color:var(--mute)}
+/* calmer palette and checklist sizing */
+:root{--bg:light-dark(#f6f5f2,#121213);--card:light-dark(#ffffff,#1d1d1f);--ink:light-dark(#24221f,#ececec);--mute:light-dark(#7a766f,#9b9a98);--line:light-dark(#ebe8e2,#2b2b2e);--acc:light-dark(#b4486d,#e77d9f);--accink:light-dark(#ffffff,#2a0d18);--soft:light-dark(#f6e7ec,#3a2631)}
+body{font-size:16px}
+.top h1{font-size:20px}
+.tabs button{font-size:15px;min-height:40px;padding:0 14px;font-weight:600}
+.tabs button.on{background:var(--acc);border-color:var(--acc);color:var(--accink)}
+.sum{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;gap:8px}
+.bar{height:6px;border-radius:3px}
+.cnt{font-size:14px}.cnt b{font-size:20px}
+.tog{min-height:36px;font-size:14px;color:var(--mute)}.tog input{width:18px;height:18px}
+.grp{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:0 14px;margin-bottom:14px}
+.grp h2{font-size:14px;font-weight:700;color:var(--mute);margin:0;padding:12px 0 8px;border-bottom:1px solid var(--line)}
+.row{padding:10px 0;gap:6px 10px}
+.grp .row:last-child{border-bottom:0}
+.rt b{font-size:16px;font-weight:600}
+.rt small{font-size:13px}.rt em{font-size:13px}
+.row.ok .rt{opacity:.4}
+.chip{min-height:38px;min-width:0;padding:0 13px;border:0;border-radius:19px;background:var(--soft);color:var(--acc);font-size:14px;font-weight:600}
+.chip.on{background:var(--acc);color:var(--accink)}
+.chip.on::before{content:"✓ "}
+.nchk{font-size:15px;min-height:44px;padding:4px 0;border-bottom:1px solid var(--line)}
+.grp .nchk:last-child{border-bottom:0}
+.dot{width:20px;height:20px}
+.addc{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:8px;margin-bottom:14px}
+.addc input{border:0;background:transparent;min-height:42px}
+.addc button{min-height:42px;border-radius:10px;background:var(--acc);color:var(--accink);font-size:15px}
+.hint{font-size:13px}
+.empty{font-size:14px;padding:6px 0}
 </style>
 </head>
 <body>
