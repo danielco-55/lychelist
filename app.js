@@ -16,6 +16,7 @@ const mkNote = t => ({ id: uid(), text: t || '' });
 const blankSide = n => ({ name: n || '', mom: '', dad: '', absent: false, pnote: '', grand: [], sibs: [], extras: [] });
 const title = e => { const a = e.sides[0].name.trim(), b = e.sides[1].name.trim(); return a && b ? a + ' ו' + b : (a || b || 'אירוע חדש'); };
 
+let selFolder = null, showArchive = false;
 let A, F, auth, db, user = null, events = [], curId = null, tab = 'shoot', hideDone = false, unsub = null, loaded = false, restored = false, fromCache = false;
 const pending = {}, timers = {}, busy = {}, again = {};
 const cur = () => events.find(x => x.id === curId) || null;
@@ -83,20 +84,44 @@ function rLogin(msg) {
   app.innerHTML = `<form id="login" class="login"><h2>כניסה</h2>
   <label class="fld"><span>אימייל</span><input id="em" type="email" autocomplete="username" required dir="ltr"></label>
   <label class="fld"><span>סיסמה</span><input id="pw" type="password" autocomplete="current-password" required dir="ltr"></label>
-  ${msg ? `<p class="err">${esc(msg)}</p>` : ''}<button class="pri">כניסה</button></form>`;
+  ${msg ? `<p class="err">${esc(msg)}</p>` : ''}<button class="pri">כניסה</button></form><p class="credit">עיצוב ופיתוח: דניאל כהן</p>`;
 }
 function rHome() {
-  ttl.textContent = 'האירועים שלי'; back.hidden = true;
-  const foot = `<p class="who">מחובר: <span dir="ltr">${esc(user.email)}</span><button class="lnk" id="logout">יציאה</button></p>`;
+  ttl.textContent = 'האירועים שלנו'; back.hidden = true;
+  const foot = `<p class="who">מחובר: <span dir="ltr">${esc(user.email)}</span><button class="lnk" id="logout">יציאה</button></p><p class="credit">עיצוב ופיתוח: דניאל כהן</p>`;
   if (!loaded) return '<p class="muted">טוען אירועים…</p>' + foot;
   if (!events.length) return `<section class="emptyhome"><p>עוד אין אירועים. אפשר ליצור אירוע חדש, או לפתוח את הדוגמה של תרצה ושחר ולראות איך זה עובד.</p><button class="pri" id="new">+ אירוע חדש</button><button class="sec" id="demo">פתח את הדוגמה</button></section>` + foot;
   const t = todayStr();
   const up = events.filter(e => !e.date || e.date >= t).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
   const past = events.filter(e => e.date && e.date < t).sort((a, b) => b.date.localeCompare(a.date));
-  const card = e => { const p = prog(e); return `<button class="card" data-open="${esc(e.id)}">${e.date === t ? '<span class="badge">היום</span>' : ''}<b>${esc(title(e))}</b><span>${esc(fmtDate(e.date))}${e.venue ? ' · ' + esc(e.venue) : ''}</span><div class="bar sm"><i style="width:${p.pct}%"></i></div><small>${p.dn} מתוך ${p.tot} צולמו</small></button>`; };
+  let n = 0;
+  const folder = e => {
+    const i = n++, p = prog(e), sel = selFolder === e.id;
+    const notes = e.notes.filter(x => x.text.trim()).length;
+    const sibs = e.sides[0].sibs.length + e.sides[1].sibs.length;
+    const facts = [e.recTime && 'קבלת פנים ' + e.recTime, e.famTime && 'צילומי משפחות ' + e.famTime].filter(Boolean);
+    const places = [e.prep && 'התארגנות: ' + e.prep, e.venue && 'אולם: ' + e.venue].filter(Boolean);
+    return `<div class="folder c${i % 5}${sel ? ' sel' : ''}" style="--tab:${(i % 3) * 26}%">
+      <button class="ftab" data-fid="${esc(e.id)}" aria-expanded="${sel}"><span class="fdate">${esc(fmtDate(e.date))}</span>${e.date === t ? '<span class="badge">היום</span>' : ''}</button>
+      <button class="fface" data-fid="${esc(e.id)}" aria-expanded="${sel}"><b>${esc(title(e))}</b><span class="fsub">${e.venue ? esc(e.venue) : 'אולם לא הוזן'}</span></button>
+      <div class="fbody"><div class="finner">
+        ${facts.length ? `<div class="ffacts">${facts.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
+        ${places.map(x => `<p class="fline">${esc(x)}</p>`).join('')}
+        <p class="fline">${sibs ? sibs + ' אחים ואחיות' : 'משפחות עוד לא הוזנו'}${notes ? ' · ' + notes + ' דגשים' : ''}</p>
+        <div class="bar sm"><i style="width:${p.pct}%"></i></div><small class="fprog">${p.dn} מתוך ${p.tot} צולמו</small>
+        <button class="fopen" data-open="${esc(e.id)}">פתח את התיאום ←</button>
+      </div></div></div>`;
+  };
+  const fan = list => `<div class="fan">${list.map(folder).join('')}</div>`;
+  const hint = '<p class="hint">לחיצה על תיקייה שולפת אותה, לחיצה נוספת פותחת אותה.</p>';
+  if (showArchive) {
+    ttl.textContent = 'ארכיון'; back.hidden = false;
+    return (past.length ? fan(past) + hint : '<p class="muted">אין עדיין אירועים בארכיון.</p>') + foot;
+  }
+  const arch = past.length ? `<button class="archive" id="archive"><span class="atab">${past.length === 1 ? 'אירוע אחד' : past.length + ' אירועים'}</span><span class="aface"><b>ארכיון</b><span>תיאומים של אירועים שכבר עברו</span></span></button>` : '';
   return `<button class="pri" id="new">+ אירוע חדש</button>
-  ${up.length ? `<h2 class="lh">קרובים</h2><div class="list">${up.map(card).join('')}</div>` : ''}
-  ${past.length ? `<h2 class="lh">עברו</h2><div class="list">${past.map(card).join('')}</div>` : ''}` + foot;
+  ${up.length ? fan(up) : '<p class="muted">אין אירועים קרובים.</p>'}
+  ${up.length ? hint : ''}${arch}` + foot;
 }
 function rShoot(e) {
   const L = shots(e), p = prog(e, L);
@@ -214,7 +239,19 @@ function listen() {
 function focusNote(id, atEnd) { const i = app.querySelector(`[data-note="${id}"]`); if (i) { i.focus(); if (atEnd) { const l = i.value.length; i.setSelectionRange(l, l); } } }
 app.addEventListener('click', ev => {
   const b = ev.target.closest('button'); if (!b || !user) return;
-  if (b.dataset.open) { open(b.dataset.open); return; }
+  if (b.id === 'archive') { showArchive = true; selFolder = null; render(); window.scrollTo(0, 0); return; }
+  if (b.dataset.fid) {
+    const id = b.dataset.fid;
+    if (selFolder === id) { selFolder = null; open(id); return; }
+    selFolder = id;
+    app.querySelectorAll('.folder').forEach(f => {
+      const on = f.querySelector('[data-fid]').dataset.fid === id;
+      f.classList.toggle('sel', on);
+      f.querySelectorAll('[data-fid]').forEach(x => x.setAttribute('aria-expanded', on));
+    });
+    return;
+  }
+  if (b.dataset.open) { selFolder = null; open(b.dataset.open); return; }
   if (b.id === 'new') { create(newEvent(), 'det'); return; }
   if (b.id === 'demo') { create(sample(), 'shoot'); return; }
   if (b.id === 'logout') { A.signOut(auth); return; }
@@ -261,7 +298,7 @@ app.addEventListener('submit', ev => {
   }
   if (ev.target.id === 'addc') { const e = cur(), v = ($('cname').value || '').trim(); if (e && v) addCustom(e, v); }
 });
-back.addEventListener('click', () => { curId = null; try { localStorage.setItem(LAST, ''); } catch (x) {} render(); window.scrollTo(0, 0); });
+back.addEventListener('click', () => { if (!curId) { showArchive = false; selFolder = null; render(); window.scrollTo(0, 0); return; } curId = null; try { localStorage.setItem(LAST, ''); } catch (x) {} render(); window.scrollTo(0, 0); });
 window.addEventListener('online', setSync);
 window.addEventListener('offline', setSync);
 

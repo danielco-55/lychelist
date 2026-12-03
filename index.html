@@ -124,6 +124,37 @@ textarea{resize:vertical}
 .lnk{border:0;background:transparent;color:var(--acc);font-weight:700;min-height:44px;padding:0 6px}
 .toast{position:fixed;inset-inline:12px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:9;max-width:560px;margin:0 auto;padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-weight:600;box-shadow:0 6px 24px rgba(0,0,0,.25)}
 .setup{line-height:1.7}
+.fan{display:flex;flex-direction:column;padding-top:30px;margin-bottom:8px}
+.folder{--fc:light-dark(#ecd9ad,#5a4a2c);position:relative;margin-top:-4px;background:var(--fc);border-radius:2px 2px 16px 16px;box-shadow:0 -1px 0 rgba(0,0,0,.08),0 -8px 18px rgba(0,0,0,.10);transition:transform .3s ease,margin .3s ease,box-shadow .3s ease}
+.folder:first-child{margin-top:0}
+.folder.c1{--fc:light-dark(#f2c4cf,#5c2f3c)}.folder.c2{--fc:light-dark(#c9dcf0,#2c4058)}.folder.c3{--fc:light-dark(#dccdf0,#43355c)}.folder.c4{--fc:light-dark(#e3d9cb,#4a4238)}
+.ftab,.fface,.fopen{font:inherit;color:inherit;border:0;cursor:pointer}
+.ftab{position:absolute;top:-28px;inset-inline-start:var(--tab);width:46%;height:30px;display:flex;align-items:center;gap:8px;padding:0 14px;background:var(--fc);border-radius:12px 12px 0 0;font-size:14px;font-weight:800;text-align:start}
+.fdate{white-space:nowrap}
+.ftab .badge{padding:0 8px;font-size:12px}
+.fface{display:grid;gap:2px;width:100%;padding:14px 16px 36px;transition:padding .3s ease;background:transparent;text-align:start;min-height:44px}
+.fface b{font-size:22px;line-height:1.15;font-weight:800}
+.fsub{font-size:14px;opacity:.7}
+.fbody{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s ease}
+.finner{overflow:hidden;min-height:0;padding:0 16px;visibility:hidden}
+.folder.sel .finner{visibility:visible}
+.folder.sel .fface{padding-bottom:10px}
+.folder.sel{transform:translateY(-12px);z-index:2;box-shadow:0 14px 30px rgba(0,0,0,.22),0 -8px 18px rgba(0,0,0,.10)}
+.folder.sel .fbody{grid-template-rows:1fr}
+.folder.sel .finner{padding-bottom:16px}
+.folder.sel+.folder{margin-top:30px}
+.ffacts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}
+.ffacts span{padding:3px 10px;border-radius:8px;background:light-dark(rgba(255,255,255,.5),rgba(255,255,255,.12));font-size:14px;font-weight:700;white-space:nowrap}
+.fline{margin:2px 0;font-size:15px}
+.folder .bar{background:rgba(0,0,0,.12);margin-top:10px}
+.fprog{font-size:13px;opacity:.75}
+.fopen{display:block;width:100%;min-height:48px;margin-top:12px;border-radius:12px;background:var(--ink);color:var(--bg);font-weight:800;font-size:17px}
+@media(prefers-reduced-motion:reduce){.folder,.fbody{transition:none}}
+.archive{position:relative;display:block;width:100%;margin-top:52px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:start;cursor:pointer}
+.atab{position:absolute;top:-28px;inset-inline-start:0;width:46%;height:30px;display:flex;align-items:center;padding:0 14px;border-radius:12px 12px 0 0;background:light-dark(#5d5a55,#3a3835);color:light-dark(#fff,#e8e6e2);font-size:14px;font-weight:800}
+.aface{display:grid;gap:2px;padding:14px 16px 18px;border-radius:2px 2px 16px 16px;background:light-dark(#5d5a55,#3a3835);color:light-dark(#fff,#e8e6e2);box-shadow:0 8px 0 -3px light-dark(#8a8680,#2a2826),0 16px 0 -6px light-dark(#b3afa8,#222)}
+.aface b{font-size:22px;font-weight:800}.aface span{font-size:14px;opacity:.8}
+.credit{margin:18px 0 0;text-align:center;font-size:13px;color:var(--mute)}
 </style>
 </head>
 <body>
