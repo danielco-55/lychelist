@@ -7,6 +7,8 @@ const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const SIDE = ['כלה', 'חתן'];
 const LAST = 'family-shots-last';
+const USER_DOMAIN = 'lychlist.app';
+const shownName = em => (em || '').endsWith('@' + USER_DOMAIN) ? em.slice(0, -USER_DOMAIN.length - 1) : em;
 const mapUrl = q => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(q || '');
 const wazeUrl = q => 'https://waze.com/ul?q=' + encodeURIComponent(q || '') + '&navigate=yes';
 const kidsTxt = n => n == 1 ? 'ילד אחד' : n + ' ילדים';
@@ -82,13 +84,13 @@ function prog(e, L) {
 function rLogin(msg) {
   ttl.textContent = 'צילומי משפחות'; back.hidden = true;
   app.innerHTML = `<form id="login" class="login"><h2>כניסה</h2>
-  <label class="fld"><span>אימייל</span><input id="em" type="email" autocomplete="username" required dir="ltr"></label>
+  <label class="fld"><span>שם משתמש</span><input id="em" type="text" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required dir="ltr"></label>
   <label class="fld"><span>סיסמה</span><input id="pw" type="password" autocomplete="current-password" required dir="ltr"></label>
   ${msg ? `<p class="err">${esc(msg)}</p>` : ''}<button class="pri">כניסה</button></form><p class="credit">עיצוב ופיתוח: דניאל כהן</p>`;
 }
 function rHome() {
   ttl.textContent = 'האירועים שלנו'; back.hidden = true;
-  const foot = `<p class="who">מחובר: <span dir="ltr">${esc(user.email)}</span><button class="lnk" id="logout">יציאה</button></p><p class="credit">עיצוב ופיתוח: דניאל כהן</p>`;
+  const foot = `<p class="who">מחובר: <span dir="ltr">${esc(shownName(user.email))}</span><button class="lnk" id="logout">יציאה</button></p><p class="credit">עיצוב ופיתוח: דניאל כהן</p>`;
   if (!loaded) return '<p class="muted">טוען אירועים…</p>' + foot;
   if (!events.length) return `<section class="emptyhome"><p>עוד אין אירועים. אפשר ליצור אירוע חדש, או לפתוח את הדוגמה של תרצה ושחר ולראות איך זה עובד.</p><button class="pri" id="new">+ אירוע חדש</button><button class="sec" id="demo">פתח את הדוגמה</button></section>` + foot;
   const t = todayStr();
@@ -288,10 +290,11 @@ app.addEventListener('submit', ev => {
   ev.preventDefault();
   if (ev.target.id === 'login') {
     const em = $('em').value.trim(), pw = $('pw').value;
+    const login = em.includes('@') ? em : em.toLowerCase() + '@' + USER_DOMAIN;
     const btn = ev.target.querySelector('button'); btn.disabled = true; btn.textContent = 'מתחבר…';
-    A.signInWithEmailAndPassword(auth, em, pw).catch(err => {
+    A.signInWithEmailAndPassword(auth, login, pw).catch(err => {
       const c = err && err.code;
-      rLogin(c === 'auth/too-many-requests' ? 'יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.' : c === 'auth/network-request-failed' ? 'אין חיבור לאינטרנט.' : 'אימייל או סיסמה שגויים.');
+      rLogin(c === 'auth/too-many-requests' ? 'יותר מדי ניסיונות. נסה שוב בעוד כמה דקות.' : c === 'auth/network-request-failed' ? 'אין חיבור לאינטרנט.' : 'שם משתמש או סיסמה שגויים.');
       const i = $('em'); if (i) i.value = em;
     });
     return;
