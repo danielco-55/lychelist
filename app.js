@@ -187,7 +187,49 @@ function render(keep) {
   }
   if (keep) window.scrollTo(0, y);
 }
-function open(id, t) { curId = id; tab = t || 'shoot'; try { localStorage.setItem(LAST, id || ''); } catch (x) {} window.scrollTo(0, 0); render(); }
+function open(id, t) { curId = id; tab = t || 'shoot'; try { localStorage.setItem(LAST, id || ''); } catch (x) {} window.scrollTo(0, 0); render(); famAlert(cur()); }
+
+/* ---------- family-photo time alert ---------- */
+const STD_FAM = '18:45';
+const famOdd = e => !!(e && e.famTime && e.famTime !== STD_FAM);
+const dayKey = e => 'famday:' + e.id + ':' + e.date + ':' + e.famTime;
+const seen = k => { try { return !!localStorage.getItem(k); } catch (x) { return false; } };
+let alertQ = [], alertOn = null;
+function famAlert(e, isDay) {
+  if (!famOdd(e) || (alertOn && alertOn.id === e.id) || alertQ.some(q => q.id === e.id)) return;
+  alertQ.push({ id: e.id, isDay: !!isDay }); nextAlert();
+}
+function dayCheck() {
+  const t = todayStr();
+  events.filter(e => e.date === t && famOdd(e) && !seen(dayKey(e))).forEach(e => famAlert(e, true));
+}
+function nextAlert() {
+  if (alertOn) return;
+  const q = alertQ.shift(); if (!q) return;
+  const e = events.find(x => x.id === q.id); if (!famOdd(e)) { nextAlert(); return; }
+  alertOn = q;
+  const d = $('famdlg'), today = e.date === todayStr();
+  d.innerHTML = `<div class="dlgbox"><div class="dlgic" aria-hidden="true">⏰</div>
+    <h2 id="famh">${today ? 'היום! ' : ''}שעת צילומי משפחות שונה</h2>
+    <p class="dlgev">${esc(title(e))}${e.date ? ' · ' + esc(fmtDate(e.date)) : ''}</p>
+    <p class="dlgtime"><b dir="ltr">${esc(e.famTime)}</b></p>
+    <p class="dlgtx">צילומי המשפחות באירוע הזה בשעה <b dir="ltr">${esc(e.famTime)}</b> ולא בשעה הרגילה <span dir="ltr">${STD_FAM}</span>.</p>
+    <button class="pri" id="famok">הבנתי</button></div>`;
+  d.hidden = false; document.body.classList.add('locked'); app.inert = true; document.querySelector('.top').inert = true;
+  $('famok').focus();
+}
+function famAck() {
+  const q = alertOn; if (!q) return;
+  const e = events.find(x => x.id === q.id);
+  if (e && e.date === todayStr()) { try { localStorage.setItem(dayKey(e), '1'); } catch (x) {} }
+  alertOn = null; closeAlert(); nextAlert();
+}
+function closeAlert() {
+  const d = $('famdlg'); d.hidden = true; d.innerHTML = '';
+  document.body.classList.remove('locked'); app.inert = false; document.querySelector('.top').inert = false;
+}
+$('famdlg').addEventListener('click', ev => { if (ev.target.closest('#famok')) famAck(); });
+$('famdlg').addEventListener('keydown', ev => { if (ev.key === 'Escape' || ev.key === 'Tab') ev.preventDefault(); });
 function toast(msg) { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 6000); }
 function setSync() {
   const st = !user ? '' : !navigator.onLine ? 'off' : fromCache ? 'wait' : 'on';
@@ -248,7 +290,8 @@ function listen() {
       return data;
     });
     fromCache = snap.metadata.fromCache; loaded = true; setSync();
-    if (!restored) { restored = true; let last = ''; try { last = localStorage.getItem(LAST) || ''; } catch (x) {} if (!curId && last && events.some(x => x.id === last)) { curId = last; tab = 'shoot'; } }
+    if (!restored) { restored = true; let last = ''; try { last = localStorage.getItem(LAST) || ''; } catch (x) {} if (!curId && last && events.some(x => x.id === last)) { curId = last; tab = 'shoot'; famAlert(cur()); } }
+    dayCheck();
     if (focused) return;
     render(true);
   }, err => { fail(err); loaded = true; render(); });
@@ -339,7 +382,7 @@ if (!configured) {
     catch (x) { db = F.getFirestore(fa); }
     A.onAuthStateChanged(auth, u => {
       user = u; if (unsub) { unsub(); unsub = null; }
-      events = []; loaded = false; restored = false; curId = null; setSync();
+      events = []; loaded = false; restored = false; curId = null; alertQ = []; if (alertOn) { alertOn = null; closeAlert(); } setSync();
       if (!u) { rLogin(); return; }
       render(); listen();
     });

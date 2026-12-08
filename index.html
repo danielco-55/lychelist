@@ -206,12 +206,27 @@ body{font-size:16px}
 .fcrew{margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(0,0,0,.1)}
 .fch{display:block;font-size:13px;font-weight:800;opacity:.7;margin-bottom:2px}
 .fr{opacity:.7}
+.row.ok{background:light-dark(#e2f4e7,#15301f);border:1px solid light-dark(#9fd8b2,#2f6b45);border-radius:12px;padding-inline:10px;margin:6px 0}
+.grp .row.ok:last-child{border-bottom:1px solid light-dark(#9fd8b2,#2f6b45);margin-bottom:10px}
+.row.ok .rt{opacity:1}
+.row.ok .rt b,.row.ok .rt small,.row.ok .rt em{color:light-dark(#1b7a3c,#72dc9a)}
+.row.ok .chip.on{background:light-dark(#2a9a52,#3fbf6c);color:#fff}
+body.locked{overflow:hidden}
+.dlg{position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:20px;background:rgba(0,0,0,.55)}
+.dlg[hidden]{display:none}
+.dlgbox{width:100%;max-width:420px;background:var(--card);color:var(--ink);border-radius:20px;padding:22px 20px 10px;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.35);border:2px solid var(--acc)}
+.dlgic{font-size:40px;line-height:1}
+.dlgbox h2{margin:8px 0 4px;font-size:21px}
+.dlgev{margin:0;color:var(--mute);font-size:15px}
+.dlgtime{margin:10px 0 4px}.dlgtime b{font-size:44px;color:var(--acc);letter-spacing:1px}
+.dlgtx{margin:0 0 18px;font-size:16px}
 </style>
 </head>
 <body>
 <header class="top"><button id="back" class="ib" hidden aria-label="חזרה">→</button><h1 id="ttl">צילומי משפחות</h1><span id="sync" class="sync"></span></header>
 <main id="app"><p class="muted">טוען…</p></main>
 <div id="toast" class="toast" role="status" hidden></div>
+<div id="famdlg" class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="famh" hidden></div>
 <script type="module" src="app.js"></script>
 </body>
 </html>
