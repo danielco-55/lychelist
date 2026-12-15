@@ -34,7 +34,7 @@ function norm(e) {
   return e;
 }
 function newEvent() {
-  return { id: F.doc(F.collection(db, 'events')).id, date: '', venue: '', prep: '', famTime: '', recTime: '', notes: [mkNote()], locs: [mkNote()], sides: [blankSide(), blankSide()], custom: [], done: {}, updated: Date.now() };
+  return norm({ id: F.doc(F.collection(db, 'events')).id, notes: [mkNote()], locs: [mkNote()], updated: Date.now() });
 }
 function sample() {
   const e = newEvent();
